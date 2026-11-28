@@ -4,6 +4,8 @@ Proof of Concept (PoC) web funcional, interactivo y moderno para **auditar el av
 
 Repositorio oficial: [ulisestodb-commits/PoC-obras](https://github.com/ulisestodb-commits/PoC-obras)
 
+> 📘 **Documentación Detallada:** Para consultar la justificación técnica ingenieril, dosificaciones y fórmulas matemáticas, revisá el documento [METODO_DE_CALCULO_Y_FUNCIONALIDADES.md](METODO_DE_CALCULO_Y_FUNCIONALIDADES.md).
+
 ---
 
 ## 🚀 Características Principales
@@ -24,12 +26,12 @@ Repositorio oficial: [ulisestodb-commits/PoC-obras](https://github.com/ulisestod
      - `porcentaje_avance_global`: Avance acumulado hacia vivienda llave en mano (0-100%).
      - `estado_cronograma`: *En Fecha*, *Adelantado* o *Atrasado*.
      - `dias_desvio`: Días estimados de adelanto o retraso.
-     - `resumen_tecnico`: Cambios físicos visibles entre ambas fotos.
+     - `resumen_tecnico`: Cambios físicos visibles entre ambas fotos (sin detalles de consumos).
      - `materiales_consumidos`: Lista con material, unidad, cantidad y justificación visual de cómputo basada en rendimientos tradicionales de Argentina (Hormigón H21, hierro conformado ADN 420, ladrillos cerámicos huecos, etc.).
      - `alerta_auditoria`: Observación técnica preventiva de obra.
 4. **Dashboard y Visualización de Alto Nivel:**
    - **KPIs Superiores en Vivo:** Avance global con barra de progreso, Día actual vs Plazo contractual, Estado de cronograma y cantidad de hitos auditados.
-   - **Gráficos Interactivos (Plotly):** Consumo de materiales por salto de avance, curva de avance real vs plan teórico (Curva S).
+   - **Curva de Avance con Gadget Reactivo en Hover:** Gráfico interactivo extendido (Curva S real vs teórica) con panel lateral en tiempo real que reacciona instantáneamente (0 ms de latencia) al pasar el cursor sobre los hitos del gráfico, resumiendo el trabajo realizado y cambios sin saturar la vista.
    - **Cómputo Métrico Acumulado:** Tabla consolidada de materiales totales con opción de descarga en CSV.
    - **Línea de Tiempo Visual:** Comparativa de fotos lado a lado (Foto Anterior vs Foto Nueva) con detalle técnico y auditoría por cada hito.
 
@@ -59,6 +61,7 @@ PoC-obras/
 ├── railway.json             # Configuración de despliegue en Nixpacks para Railway
 ├── requirements.txt         # Dependencias Python
 ├── .gitignore               # Archivos ignorados por Git
+├── METODO_DE_CALCULO_Y_FUNCIONALIDADES.md # Manual técnico de fórmulas y métodos ingenieriles
 └── README.md                # Documentación del proyecto
 ```
 
