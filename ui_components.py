@@ -338,103 +338,353 @@ def render_timeline(hitos: List[HitoObra]):
                         st.info("No se registraron consumos de materiales específicos en este intervalo.")
 
 
+import json
+import streamlit.components.v1 as components
+
+
 def render_graficos(hitos: List[HitoObra], config: ProyectoConfig):
-    """Genera y renderiza los gráficos interactivos de Plotly."""
+    """
+    Renderiza la Curva de Avance de Obra en formato extendido con un gadget lateral
+    interactivo que se actualiza en tiempo real al pasar el mouse por cada hito (Día X).
+    """
     hitos_con_analisis = [h for h in hitos if h.analisis is not None]
 
     if not hitos_con_analisis:
-        st.info("Registrá al menos un salto de avance (Foto Día X) para visualizar gráficos de consumo y cronograma.")
+        st.info("Registrá al menos un salto de avance (Foto Día X) para visualizar la curva de avance y su gadget interactivo.")
         return
 
-    # Preparar datos de materiales por salto
-    registros_materiales = []
+    # Construir lista estructurada de hitos para el gadget y la curva
+    milestones_data = []
+
+    # Hito 0 (Línea Base / Calibración)
+    milestones_data.append({
+        "dia": 0,
+        "etapa": "Línea Base / Calibración Métrica",
+        "avance": 0.0,
+        "estado": "En Fecha",
+        "desvio": 0,
+        "resumen": "Terreno inicial nivelado con marcador de referencia en suelo para calibración métrica tridimensional.",
+    })
+
+    # Hitos de avance consecutivos
     for h in hitos_con_analisis:
-        etiqueta_salto = f"Día {h.dia}"
-        for m in h.analisis.materiales_consumidos:
-            registros_materiales.append({
-                "Hito": etiqueta_salto,
-                "Día": h.dia,
-                "Material": m.material,
-                "Unidad": m.unidad,
-                "Material_Completo": f"{m.material} ({m.unidad})",
-                "Cantidad": m.cantidad_estimada,
-                "Justificación": m.justificacion_visual
-            })
+        milestones_data.append({
+            "dia": h.dia,
+            "etapa": h.analisis.etapa_detectada if h.analisis else "Avance registrado",
+            "avance": round(h.analisis.porcentaje_avance_global, 1) if h.analisis else 0.0,
+            "estado": h.analisis.estado_cronograma if h.analisis else "En Fecha",
+            "desvio": h.analisis.dias_desvio if h.analisis else 0,
+            "resumen": h.analisis.resumen_tecnico if h.analisis else "Sin descripción técnica registrada.",
+        })
 
-    col_g1, col_g2 = st.columns(2)
+    puntos_dias = [m["dia"] for m in milestones_data]
+    puntos_avance = [m["avance"] for m in milestones_data]
 
-    with col_g1:
-        st.markdown("##### 📊 Consumo de Materiales por Salto de Avance")
-        if registros_materiales:
-            df_mat = pd.DataFrame(registros_materiales)
-            fig_bar = px.bar(
-                df_mat,
-                x="Hito",
-                y="Cantidad",
-                color="Material_Completo",
-                barmode="group",
-                text="Cantidad",
-                title="Materiales Consumidos por Salto Constructivo",
-                labels={"Cantidad": "Cantidad Estimada", "Hito": "Hito Auditado", "Material_Completo": "Material"},
-                template="plotly_white",
-            )
-            fig_bar.update_traces(texttemplate='%{text:.1f}', textposition='outside')
-            fig_bar.update_layout(
-                legend=dict(orientation="h", yanchor="bottom", y=-0.4, xanchor="center", x=0.5),
-                height=420,
-                margin=dict(l=20, r=20, t=40, b=80),
-            )
-            st.plotly_chart(fig_bar, use_container_width=True)
-        else:
-            st.info("Sin registros de materiales aún.")
+    # Construir figura Plotly
+    fig_curva = go.Figure()
 
-    with col_g2:
-        st.markdown("##### 📈 Curva de Avance: Real vs. Plazo Teórico")
-        # Generar puntos de la curva real
-        puntos_dias = [0]
-        puntos_avance = [0.0]
-        for h in hitos_con_analisis:
-            puntos_dias.append(h.dia)
-            puntos_avance.append(h.analisis.porcentaje_avance_global)
+    # Línea teórica de referencia (Plan contractual)
+    fig_curva.add_trace(go.Scatter(
+        x=[0, config.plazo_total_dias],
+        y=[0.0, 100.0],
+        mode='lines',
+        name=f'Plan Teórico ({config.plazo_total_dias} días)',
+        line=dict(color='#94A3B8', dash='dash', width=2),
+        hoverinfo='skip'
+    ))
 
-        # Curva teórica lineal hacia el plazo total
-        dias_teoricos = [0, config.plazo_total_dias]
-        avance_teorico = [0.0, 100.0]
+    # Línea real auditada con marcadores destacados
+    fig_curva.add_trace(go.Scatter(
+        x=puntos_dias,
+        y=puntos_avance,
+        mode='lines+markers+text',
+        name='Avance Real Auditado',
+        text=[f"{p:.1f}%" for p in puntos_avance],
+        textposition="top left",
+        textfont=dict(size=11, color='#0F172A'),
+        line=dict(color='#0284C7', width=3.5),
+        marker=dict(size=12, color='#0369A1', line=dict(color='#FFFFFF', width=2.5)),
+        hovertemplate="<b>Día %{x}</b><br>Avance: %{y:.1f}%<extra>Punto Auditado</extra>"
+    ))
 
-        fig_curva = go.Figure()
+    max_x = max(config.plazo_total_dias, max(puntos_dias) + 15)
+    fig_curva.update_layout(
+        title="📈 Curva de Avance de Obra: Real Auditado vs. Cronograma Teórico",
+        xaxis_title="Días Corridos de Obra",
+        yaxis_title="% Avance Acumulado",
+        yaxis=dict(range=[0, 105], gridcolor='#F1F5F9'),
+        xaxis=dict(range=[-5, max_x], gridcolor='#F1F5F9'),
+        template="plotly_white",
+        height=420,
+        margin=dict(l=35, r=15, t=45, b=35),
+        legend=dict(orientation="h", yanchor="bottom", y=-0.25, xanchor="center", x=0.5),
+    )
 
-        # Línea teórica de referencia
-        fig_curva.add_trace(go.Scatter(
-            x=dias_teoricos,
-            y=avance_teorico,
-            mode='lines',
-            name=f'Plan Teórico ({config.plazo_total_dias} días)',
-            line=dict(color='#94A3B8', dash='dash', width=2),
-        ))
+    chart_spec_json = fig_curva.to_json()
+    milestones_json = json.dumps(milestones_data, ensure_ascii=False)
 
-        # Línea real auditada
-        fig_curva.add_trace(go.Scatter(
-            x=puntos_dias,
-            y=puntos_avance,
-            mode='lines+markers+text',
-            name='Avance Real Auditado',
-            text=[f"{p:.1f}%" for p in puntos_avance],
-            textposition="top left",
-            line=dict(color='#0284C7', width=3),
-            marker=dict(size=10, color='#0369A1'),
-        ))
+    html_template = """
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: transparent;
+    color: #0F172A;
+    padding: 0;
+    overflow: hidden;
+  }
+  .interactive-container {
+    display: flex;
+    flex-direction: row;
+    gap: 16px;
+    align-items: stretch;
+    width: 100%;
+    height: 450px;
+  }
+  .chart-col {
+    flex: 1 1 70%;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 8px 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  .gadget-col {
+    flex: 0 0 30%;
+    min-width: 280px;
+    max-width: 350px;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 16px 18px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .gadget-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #F1F5F9;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+  }
+  .gadget-tag {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #64748B;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .day-badge {
+    background: #0284C7;
+    color: white;
+    font-weight: 700;
+    font-size: 0.92rem;
+    padding: 3px 12px;
+    border-radius: 9999px;
+  }
+  .metric-row {
+    background: #F8FAFC;
+    border-radius: 8px;
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .metric-val {
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: #0284C7;
+  }
+  .status-badge {
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+  .status-en-fecha { background: #DCFCE7; color: #166534; border: 1px solid #86EFAC; }
+  .status-adelantado { background: #E0F2FE; color: #0369A1; border: 1px solid #7DD3FC; }
+  .status-atrasado { background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; }
+  
+  .progress-bar-bg {
+    background: #E2E8F0;
+    height: 5px;
+    border-radius: 9999px;
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+  .progress-bar-fill {
+    background: #0284C7;
+    height: 100%;
+    transition: width 0.25s ease;
+  }
 
-        fig_curva.update_layout(
-            title="Evolución del Avance Global de Obra (%)",
-            xaxis_title="Días Corridos de Obra",
-            yaxis_title="% Avance Acumulado",
-            yaxis=dict(range=[0, 105]),
-            template="plotly_white",
-            height=420,
-            margin=dict(l=20, r=20, t=40, b=40),
-            legend=dict(orientation="h", yanchor="bottom", y=-0.3, xanchor="center", x=0.5),
-        )
-        st.plotly_chart(fig_curva, use_container_width=True)
+  .section-label {
+    font-size: 0.70rem;
+    font-weight: 700;
+    color: #64748B;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin-bottom: 3px;
+  }
+  .etapa-text {
+    font-size: 0.90rem;
+    font-weight: 600;
+    color: #0F172A;
+    background: #F1F5F9;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border-left: 3px solid #0284C7;
+    margin-bottom: 10px;
+    line-height: 1.3;
+  }
+  .desc-text {
+    font-size: 0.82rem;
+    color: #334155;
+    line-height: 1.4;
+    background: #FAFAFA;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid #F1F5F9;
+    margin-bottom: 10px;
+    max-height: 110px;
+    overflow-y: auto;
+  }
+  .gadget-footer {
+    border-top: 1px solid #F1F5F9;
+    padding-top: 8px;
+    font-size: 0.72rem;
+    color: #94A3B8;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+<div class="interactive-container">
+  <div class="chart-col">
+    <div id="plotly-curve" style="width: 100%; height: 420px;"></div>
+  </div>
+  <div class="gadget-col" id="gadget-panel">
+    <!-- Gadget reactivo actualizado al pasar el cursor o clickear -->
+  </div>
+</div>
+
+<script>
+  var milestones = __MILESTONES_DATA__;
+  var chartSpec = __CHART_SPEC_DATA__;
+  var pinnedIndex = null;
+
+  var chartDiv = document.getElementById('plotly-curve');
+  Plotly.newPlot(chartDiv, chartSpec.data, chartSpec.layout, {
+    responsive: true,
+    displayModeBar: false
+  });
+
+  function escapeHtml(text) {
+    if (!text) return '';
+    return String(text)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function renderGadget(index) {
+    if (index < 0 || index >= milestones.length) return;
+    var m = milestones[index];
+
+    var badgeClass = 'status-en-fecha';
+    var statusIcon = '🟢';
+    if (m.estado === 'Adelantado') {
+      badgeClass = 'status-adelantado';
+      statusIcon = '⚡';
+    } else if (m.estado === 'Atrasado') {
+      badgeClass = 'status-atrasado';
+      statusIcon = '⚠️';
+    }
+
+    var dayTitle = m.dia === 0 ? 'Día 0 (Inicio)' : 'Día ' + m.dia;
+    var pct = Math.min(Math.max(m.avance, 0), 100);
+
+    var html = `
+      <div>
+        <div class="gadget-header">
+          <span class="gadget-tag">📍 DETALLE DE AVANCE</span>
+          <span class="day-badge">${dayTitle}</span>
+        </div>
+
+        <div class="metric-row">
+          <div>
+            <div class="section-label">Avance Acumulado</div>
+            <div class="metric-val">${m.avance.toFixed(1)}%</div>
+          </div>
+          <span class="status-badge ${badgeClass}">${statusIcon} ${m.estado}</span>
+        </div>
+
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" style="width: ${pct}%;"></div>
+        </div>
+
+        <div class="section-label">Avance Realizado:</div>
+        <div class="etapa-text">${escapeHtml(m.etapa)}</div>
+
+        <div class="section-label">Descripción de Cambios:</div>
+        <div class="desc-text">${escapeHtml(m.resumen)}</div>
+      </div>
+
+      <div class="gadget-footer">
+        👆 Pasa el cursor por cada punto del gráfico para auditar cada hito
+      </div>
+    `;
+
+    document.getElementById('gadget-panel').innerHTML = html;
+  }
+
+  // Render inicial con el hito más reciente
+  renderGadget(milestones.length - 1);
+
+  // Evento Hover: actualizar el gadget lateral al pasar el mouse por cualquier punto de la curva real
+  chartDiv.on('plotly_hover', function(data) {
+    if (data && data.points && data.points.length > 0) {
+      var pt = data.points[0];
+      if (pt.curveNumber === 1 || (pt.data && pt.data.name && pt.data.name.indexOf('Avance Real') !== -1)) {
+        renderGadget(pt.pointIndex);
+      }
+    }
+  });
+
+  // Evento Unhover: regresar al hito fijado o al último hito
+  chartDiv.on('plotly_unhover', function() {
+    var returnIdx = pinnedIndex !== null ? pinnedIndex : (milestones.length - 1);
+    renderGadget(returnIdx);
+  });
+
+  // Evento Click: fijar el hito
+  chartDiv.on('plotly_click', function(data) {
+    if (data && data.points && data.points.length > 0) {
+      var pt = data.points[0];
+      if (pt.curveNumber === 1 || (pt.data && pt.data.name && pt.data.name.indexOf('Avance Real') !== -1)) {
+        pinnedIndex = pt.pointIndex;
+        renderGadget(pt.pointIndex);
+      }
+    }
+  });
+</script>
+</body>
+</html>
+    """
+
+    final_html = html_template.replace("__MILESTONES_DATA__", milestones_json).replace("__CHART_SPEC_DATA__", chart_spec_json)
+    components.html(final_html, height=460)
 
 
 def render_materiales_consolidado(hitos: List[HitoObra]):
