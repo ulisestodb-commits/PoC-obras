@@ -94,15 +94,19 @@ def auditar_avance_gemini(
 
     Devuelve un objeto estructurado AnalisisSaltoAvance validado por Pydantic.
     """
-    effective_api_key = api_key or os.environ.get("GEMINI_API_KEY")
+    effective_api_key = (api_key.strip() if api_key and api_key.strip() else None) or os.environ.get("GEMINI_API_KEY", "").strip()
     if not effective_api_key:
         raise ValueError(
             "No se encontró una API Key válida de Gemini. Por favor configúrala en el panel lateral "
             "o define la variable de entorno GEMINI_API_KEY."
         )
 
-    # Inicializar cliente oficial de google-genai
-    client = genai.Client(api_key=effective_api_key)
+    # Inicializar cliente oficial de google-genai con api_version='v1beta'
+    # Requerido por la API de Google Gemini para Structured Outputs (response_mime_type="application/json")
+    client = genai.Client(
+        api_key=effective_api_key,
+        http_options=types.HttpOptions(api_version="v1beta")
+    )
 
     # Preparar imágenes en formato Part
     img1_bytes = preparar_imagen_bytes(foto_inicial_bytes)

@@ -92,10 +92,10 @@ pip install -r requirements.txt
 Puedes definir la variable de entorno:
 ```bash
 # Windows (PowerShell):
-$env:GEMINI_API_KEY="AIzaSy..."
+$env:GEMINI_API_KEY="tu_gemini_api_key_aqui"
 
 # Linux / macOS:
-export GEMINI_API_KEY="AIzaSy..."
+export GEMINI_API_KEY="tu_gemini_api_key_aqui"
 ```
 *(Nota: Si no la defines como variable de entorno, puedes ingresarla directamente en el panel lateral de la aplicación web).*
 

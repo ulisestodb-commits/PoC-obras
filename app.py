@@ -81,20 +81,34 @@ with st.sidebar:
     st.markdown("---")
     st.markdown("### 🔑 Credenciales de IA")
 
-    env_api_key = os.environ.get("GEMINI_API_KEY", "")
-    api_key_input = st.text_input(
-        "Google Gemini API Key:",
-        type="password",
-        value=env_api_key,
-        help="Si no está configurada como variable de entorno en Railway, ingresala aquí.",
-    )
+    env_api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    tiene_key_servidor = bool(env_api_key)
 
-    effective_api_key = api_key_input.strip() if api_key_input.strip() else env_api_key
+    if tiene_key_servidor:
+        st.success("🔒 API Key del servidor activa y protegida.", icon="✅")
+        api_key_override = st.text_input(
+            "Reemplazar con otra API Key (opcional):",
+            type="password",
+            value="",
+            placeholder="Dejar vacío para usar la clave del servidor",
+            help="El servidor ya cuenta con una GEMINI_API_KEY configurada en sus variables de entorno de forma segura. Si deseas sobreescribirla temporalmente, ingrésala aquí.",
+        )
+        effective_api_key = api_key_override.strip() if api_key_override.strip() else env_api_key
+    else:
+        st.info("ℹ️ No se detectó GEMINI_API_KEY en variables de entorno.", icon="🔑")
+        api_key_input = st.text_input(
+            "Google Gemini API Key:",
+            type="password",
+            value="",
+            placeholder="Pegá aquí tu clave de Gemini...",
+            help="Ingresá la clave obtenida desde Google AI Studio.",
+        )
+        effective_api_key = api_key_input.strip()
 
     if effective_api_key:
-        st.success("API Key detectada y activa.", icon="✅")
+        st.caption("🟢 Conexión con Gemini 2.5 Flash lista.")
     else:
-        st.warning("Ingresá tu GEMINI_API_KEY para habilitar el análisis de visión.", icon="⚠️")
+        st.warning("Se requiere una API Key para auditar fotos.", icon="⚠️")
 
     st.markdown("---")
 
